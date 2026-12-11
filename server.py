@@ -180,7 +180,7 @@ class NovaVetHandler(BaseHTTPRequestHandler):
                 if role and row["role"] != role:
                     raise ApiError(HTTPStatus.FORBIDDEN, f"Este correo pertenece al perfil {row['role']}. Cambia la sección correspondiente.")
                 if not db.verify_password(password, row["password_hash"]):
-                    raise ApiError(HTTPStatus.UNAUTHORIZED, "Contraseña incorrecta para este rol.")
+                    raise ApiError(HTTPStatus.UNAUTHORIZED, "Contraseña incorrecta.")
 
                 token = db.create_session(conn, row["id"])
                 conn.commit()

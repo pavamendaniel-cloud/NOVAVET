@@ -6,10 +6,18 @@ const IDB_STORES = ["users", "owners", "pets", "appointments", "records", "presc
 
 const ROLE_MENUS = {
   ADMIN: [
-    { id: "dashboard", label: "Panel de Control" },
-    { id: "users", label: "Gestión de Personal y Claves" },
-    { id: "inventory", label: "Inventario General" },
-    { id: "reports", label: "Reportes y Respaldos" }
+    { id: "dashboard", label: "Panel de Control", group: "Administración" },
+    { id: "users", label: "Gestión de Personal y Claves", group: "Administración" },
+    { id: "inventory", label: "Inventario General", group: "Administración" },
+    { id: "reports", label: "Reportes y Respaldos", group: "Administración" },
+    { id: "agenda", label: "Agenda Médica y Consultas", group: "Módulo Veterinario" },
+    { id: "records", label: "Historias Clínicas", group: "Módulo Veterinario" },
+    { id: "prescriptions", label: "Fórmula Médica", group: "Módulo Veterinario" },
+    { id: "patients", label: "Pacientes e Historial", group: "Módulo Veterinario" },
+    { id: "stock_view", label: "Consulta de Stock", group: "Módulo Veterinario" },
+    { id: "reception_flow", label: "Propietarios, Pacientes y Citas", group: "Módulo Recepción" },
+    { id: "appointments_manage", label: "Control de Turnos", group: "Módulo Recepción" },
+    { id: "search", label: "Directorio General", group: "Módulo Recepción" }
   ],
   VET: [
     { id: "agenda", label: "Agenda Médica y Consultas" },
@@ -96,14 +104,8 @@ let db = {
   prescriptions: [],
   inventory: []
 };
-let defaultEmails = {
-  ADMIN: "admin@sanfrancisco.vet",
-  VET: "vet@sanfrancisco.vet",
-  RECEP: "recepcion@sanfrancisco.vet"
-};
 let storageMode = "sqlite"; // "sqlite" | "indexeddb" | "localstorage"
 let authToken = sessionStorage.getItem(TOKEN_STORAGE_KEY) || "";
-let selectedLoginRole = "ADMIN";
 let currentRole = null;
 let currentUser = null;
 let activeSection = null;
@@ -335,7 +337,7 @@ async function handleLocalApi(path, options = {}) {
       throw new Error(`Este correo pertenece a ${ROLE_LABELS[user.role]}. Cámbiala a su sección correspondiente.`);
     }
     const valid = await verifyLocalPassword(password, user);
-    if (!valid) throw new Error("Contraseña incorrecta para este rol.");
+    if (!valid) throw new Error("Contraseña incorrecta.");
 
     const { password: _pw, passwordHash: _pwh, ...safeUser } = user;
     return {
@@ -741,22 +743,6 @@ function getStatusPillClass(status) {
   return "pill-warn";
 }
 
-function syncLoginTab(role) {
-  selectedLoginRole = role;
-  document.querySelectorAll("#role-tabs .nv-role-card").forEach((b) => {
-    b.classList.toggle("active", b.dataset.role === role);
-    b.setAttribute("aria-pressed", String(b.dataset.role === role));
-  });
-  document.getElementById("role-section-hint").innerHTML =
-    `Sección seleccionada: <strong>${escapeHtml(ROLE_LABELS[role])}</strong>. Solo puede ingresar personal con este rol y su contraseña.`;
-  document.getElementById("login-email").value = defaultEmails[role] || "";
-  document.getElementById("login-password").value = "";
-}
-
-document.querySelectorAll("#role-tabs .nv-role-card").forEach((btn) => {
-  btn.addEventListener("click", () => syncLoginTab(btn.dataset.role));
-});
-
 document.getElementById("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = document.getElementById("login-email").value.trim().toLowerCase();
@@ -765,7 +751,7 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   try {
     const result = await apiRequest("/api/auth/login", {
       method: "POST",
-      body: { email, password, role: selectedLoginRole }
+      body: { email, password }
     });
     setAuthToken(result.token);
     db = result.state;
@@ -806,7 +792,7 @@ function logoutLocal() {
   activeSection = null;
   document.getElementById("app-shell").classList.add("hidden");
   document.getElementById("login-view").classList.remove("hidden");
-  syncLoginTab(selectedLoginRole);
+  document.getElementById("login-form")?.reset();
 }
 
 const logoutButton = document.getElementById("logout-btn");
@@ -828,7 +814,15 @@ function renderMenu() {
   const menu = document.getElementById("nav-menu");
   menu.innerHTML = "";
   const allowedMenu = ROLE_MENUS[currentRole] || [];
+  let lastGroup = null;
   allowedMenu.forEach((item) => {
+    if (item.group && item.group !== lastGroup) {
+      const groupEl = document.createElement("p");
+      groupEl.className = "nav-group-label";
+      groupEl.textContent = item.group;
+      menu.appendChild(groupEl);
+      lastGroup = item.group;
+    }
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `nav-item ${item.id === activeSection ? "active" : ""}`;
@@ -1205,7 +1199,7 @@ function renderAgenda(area) {
 }
 
 window.markAttended = async function (id) {
-  if (currentRole !== "VET") return;
+  if (!["VET", "ADMIN"].includes(currentRole)) return;
   try {
     const result = await apiRequest(`/api/appointments/${id}/attend`, {
       method: "PATCH",
@@ -1220,7 +1214,7 @@ window.markAttended = async function (id) {
 };
 
 window.openRecordForPet = function (petId) {
-  if (currentRole !== "VET") return;
+  if (!["VET", "ADMIN"].includes(currentRole)) return;
   preselectedPetForRecord = Number(petId);
   activeSection = "records";
   renderMenu();
@@ -1228,7 +1222,7 @@ window.openRecordForPet = function (petId) {
 };
 
 window.openPrescriptionForPet = function (petId) {
-  if (currentRole !== "VET") return;
+  if (!["VET", "ADMIN"].includes(currentRole)) return;
   preselectedPetForPrescription = Number(petId);
   activeSection = "prescriptions";
   renderMenu();
@@ -1580,7 +1574,7 @@ function renderAppointmentsManage(area) {
 }
 
 window.shiftHour = async function (id) {
-  if (currentRole !== "RECEP") return;
+  if (!["RECEP", "ADMIN"].includes(currentRole)) return;
   try {
     const result = await apiRequest(`/api/appointments/${id}/shift`, {
       method: "PATCH",
@@ -1595,7 +1589,7 @@ window.shiftHour = async function (id) {
 };
 
 window.cancelAppt = function (id) {
-  if (currentRole !== "RECEP") return;
+  if (!["RECEP", "ADMIN"].includes(currentRole)) return;
   const appt = db.appointments.find((a) => Number(a.id) === Number(id));
   if (!appt) return;
 
@@ -1724,23 +1718,11 @@ function renderSearch(area) {
 }
 
 async function bootstrap() {
-  syncLoginTab("ADMIN");
   await detectStorageMode();
 
   const noteEl = document.getElementById("tech-storage-note");
   if (noteEl) {
     noteEl.textContent = `Nota técnica: Base de datos activa: ${getStorageLabel()}.`;
-  }
-
-  try {
-    const res = await apiRequest("/api/auth/defaults");
-    if (res.defaults) {
-      defaultEmails = { ...defaultEmails, ...res.defaults };
-      syncLoginTab(selectedLoginRole);
-    }
-  } catch (err) {
-    notify(`No se pudo inicializar la base de datos: ${err.message}`, "err");
-    return;
   }
 
   if (authToken) {

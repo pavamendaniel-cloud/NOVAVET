@@ -79,30 +79,35 @@ body {
 /* Contenedor central */
 .nv-main-container {
   width: 100%;
-  max-width: 1120px;
-  margin: 28px auto;
-  padding: 0 20px;
+  max-width: 1180px;
+  flex: 1;
+  margin: 0 auto;
+  padding: 28px 24px;
   display: grid;
-  grid-template-columns: 360px 1fr;
-  gap: 38px;
-  align-items: center;
+  grid-template-columns: minmax(280px, 420px) minmax(320px, 1fr);
+  align-content: center;
+  align-items: stretch;
+  gap: 32px;
   position: relative;
   z-index: 1;
 }
 
 /* Tarjeta lateral izquierda */
 .nv-left-card {
+  width: 100%;
+  min-height: 520px;
   background:
     radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.16), transparent 45%),
     linear-gradient(165deg, var(--nv-red-1) 0%, var(--nv-red-2) 55%, var(--nv-red-3) 100%);
   color: var(--nv-white);
   border-radius: 26px;
-  padding: 32px 26px 24px;
+  padding: 44px 36px 36px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  justify-content: center;
+  gap: 18px;
   box-shadow: 0 18px 36px rgba(90, 37, 48, 0.22);
 }
 
@@ -110,20 +115,20 @@ body {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 10px;
-  font-size: 2.5rem;
-  padding: 10px 18px;
+  gap: 12px;
+  font-size: 2.7rem;
+  padding: 12px 22px;
   border-radius: 18px;
   background: rgba(0, 0, 0, 0.14);
 }
 
 .nv-sil-vet {
-  font-size: 3.1rem;
+  font-size: 3.3rem;
   line-height: 1;
 }
 
 .nv-clinic-title {
-  font-size: 1.55rem;
+  font-size: clamp(1.75rem, 2.7vw, 2.2rem);
   font-weight: 800;
   line-height: 1.18;
   letter-spacing: 0.03em;
@@ -131,22 +136,22 @@ body {
 }
 
 .nv-ornament {
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   opacity: 0.85;
   letter-spacing: 0.08em;
 }
 
 .nv-motto {
   font-style: italic;
-  font-size: 1.05rem;
+  font-size: 1.12rem;
   font-weight: 500;
-  max-width: 240px;
+  max-width: 320px;
 }
 
 .nv-exclusive-text {
-  font-size: 0.9rem;
-  line-height: 1.45;
-  max-width: 270px;
+  font-size: 0.96rem;
+  line-height: 1.5;
+  max-width: 340px;
   opacity: 0.95;
 }
 
@@ -164,12 +169,14 @@ body {
 
 /* Panel derecho */
 .nv-right-panel {
+  width: 100%;
+  min-height: 520px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 12px;
-  padding: clamp(22px, 3vw, 36px);
+  gap: 16px;
+  padding: clamp(32px, 4vw, 48px) clamp(28px, 4vw, 48px);
   border: 1px solid rgba(214, 201, 200, 0.8);
   border-radius: 24px;
   background: rgba(255, 255, 255, 0.88);
@@ -269,8 +276,8 @@ body {
 
 .nv-fields-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
+  grid-template-columns: 1fr;
+  gap: 16px;
 }
 
 .nv-field {
@@ -302,11 +309,11 @@ body {
 
 .nv-input-wrap input {
   width: 100%;
-  padding: 11px 14px 11px 40px;
+  padding: 13px 16px 13px 42px;
   border-radius: 999px;
   border: 1.5px solid var(--nv-border);
   background: var(--nv-white);
-  font-size: 0.92rem;
+  font-size: 0.98rem;
   color: var(--nv-ink);
 }
 
@@ -362,21 +369,15 @@ body {
   pointer-events: none;
 }
 
-@media (max-width: 900px) {
-  .nv-main-container {
-    grid-template-columns: 1fr;
-  }
-  .nv-left-card {
-    max-width: 460px;
-    width: 100%;
-    margin: 0 auto;
-  }
-}
-
 @media (max-width: 640px) {
+  .nv-main-container,
   .nv-role-grid,
   .nv-fields-row {
     grid-template-columns: 1fr;
+  }
+  .nv-left-card,
+  .nv-right-panel {
+    min-height: auto;
   }
 }
 
@@ -469,6 +470,23 @@ body {
   display: flex;
   flex-direction: column;
   gap: 7px;
+}
+
+.nav-group-label {
+  padding: 10px 12px 2px;
+  margin-top: 6px;
+  border-top: 1px solid #eef0f3;
+  color: var(--nv-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nav-group-label:first-child {
+  margin-top: 0;
+  padding-top: 2px;
+  border-top: 0;
 }
 
 .nav-item {
@@ -742,6 +760,10 @@ body {
   .nav-menu {
     flex-direction: row;
     overflow-x: auto;
+  }
+
+  .nav-group-label {
+    display: none;
   }
 
   .nav-item {
