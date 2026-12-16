@@ -33,6 +33,17 @@ CREATE TABLE IF NOT EXISTS pets (
   species TEXT NOT NULL,
   breed TEXT NOT NULL,
   age TEXT NOT NULL,
+  sex TEXT NOT NULL DEFAULT '',
+  reproductive_status TEXT NOT NULL DEFAULT '',
+  weight TEXT NOT NULL DEFAULT '',
+  color TEXT NOT NULL DEFAULT '',
+  birth_date TEXT NOT NULL DEFAULT '',
+  microchip TEXT NOT NULL DEFAULT '',
+  allergies TEXT NOT NULL DEFAULT '',
+  chronic_conditions TEXT NOT NULL DEFAULT '',
+  diet TEXT NOT NULL DEFAULT '',
+  vaccination_status TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
@@ -55,8 +66,15 @@ CREATE TABLE IF NOT EXISTS records (
   vet_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   vet_name TEXT NOT NULL,
   date TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  weight TEXT NOT NULL DEFAULT '',
+  temperature TEXT NOT NULL DEFAULT '',
+  heart_rate TEXT NOT NULL DEFAULT '',
+  resp_rate TEXT NOT NULL DEFAULT '',
+  physical_exam TEXT NOT NULL DEFAULT '',
   diagnosis TEXT NOT NULL,
   prescription TEXT NOT NULL,
+  observations TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 

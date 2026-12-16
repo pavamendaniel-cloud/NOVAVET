@@ -11,6 +11,7 @@ const ROLE_MENUS = {
     { id: "inventory", label: "Inventario General", group: "Administración" },
     { id: "reports", label: "Reportes y Respaldos", group: "Administración" },
     { id: "agenda", label: "Agenda Médica y Consultas", group: "Módulo Veterinario" },
+    { id: "pet_sheet", label: "Ficha Técnica Animal", group: "Módulo Veterinario" },
     { id: "records", label: "Historias Clínicas", group: "Módulo Veterinario" },
     { id: "prescriptions", label: "Fórmula Médica", group: "Módulo Veterinario" },
     { id: "patients", label: "Pacientes e Historial", group: "Módulo Veterinario" },
@@ -21,6 +22,7 @@ const ROLE_MENUS = {
   ],
   VET: [
     { id: "agenda", label: "Agenda Médica y Consultas" },
+    { id: "pet_sheet", label: "Ficha Técnica Animal" },
     { id: "records", label: "Historias Clínicas" },
     { id: "prescriptions", label: "Fórmula Médica" },
     { id: "patients", label: "Pacientes e Historial" },
@@ -71,7 +73,25 @@ function getInitialData() {
       { id: 1, name: "Andrés Castro", phone: "3004567890", address: "Cra. 50 # 72-14" }
     ],
     pets: [
-      { id: 1, ownerId: 1, name: "Max", species: "Canino", breed: "Golden Retriever", age: "3 años" }
+      {
+        id: 1,
+        ownerId: 1,
+        name: "Max",
+        species: "Canino",
+        breed: "Golden Retriever",
+        age: "3 años",
+        sex: "Macho",
+        reproductiveStatus: "Esterilizado / Castrado",
+        weight: "28 kg",
+        color: "Dorado",
+        birthDate: "",
+        microchip: "",
+        allergies: "Ninguna conocida",
+        chronicConditions: "",
+        diet: "Concentrado adulto",
+        vaccinationStatus: "Al día",
+        notes: ""
+      }
     ],
     appointments: [
       {
@@ -111,6 +131,7 @@ let currentUser = null;
 let activeSection = null;
 let preselectedPetForRecord = null;
 let preselectedPetForPrescription = null;
+let preselectedPetForSheet = null;
 
 function getLocalDateString() {
   const now = new Date();
@@ -438,6 +459,22 @@ async function handleLocalApi(path, options = {}) {
     };
   }
 
+function extractPetProfileFields(body) {
+  return {
+    sex: String(body.sex || "").trim(),
+    reproductiveStatus: String(body.reproductiveStatus || "").trim(),
+    weight: String(body.weight || "").trim(),
+    color: String(body.color || "").trim(),
+    birthDate: String(body.birthDate || "").trim(),
+    microchip: String(body.microchip || "").trim(),
+    allergies: String(body.allergies || "").trim(),
+    chronicConditions: String(body.chronicConditions || "").trim(),
+    diet: String(body.diet || "").trim(),
+    vaccinationStatus: String(body.vaccinationStatus || "").trim(),
+    notes: String(body.notes || "").trim()
+  };
+}
+
   if (path === "/api/admissions" && method === "POST") {
     requireLocalUser(state, ["RECEP", "ADMIN"]);
     const ownerName = String(body.ownerName || "").trim();
@@ -462,8 +499,27 @@ async function handleLocalApi(path, options = {}) {
       name: petName,
       species,
       breed,
-      age
+      age,
+      ...extractPetProfileFields(body)
     });
+    await writeLocalDatabase(state);
+    return { state: sanitizeUsersForUi(state) };
+  }
+
+  const mPetUpdate = path.match(/^\/api\/pets\/(\d+)$/);
+  if (mPetUpdate && method === "PATCH") {
+    requireLocalUser(state, ["VET", "ADMIN"]);
+    const petId = Number(mPetUpdate[1]);
+    const pet = state.pets.find((p) => Number(p.id) === petId);
+    if (!pet) throw new Error("Paciente no encontrado.");
+    const name = String(body.name || "").trim();
+    const species = String(body.species || "").trim();
+    const breed = String(body.breed || "").trim();
+    const age = String(body.age || "").trim();
+    if (!name || !species || !breed || !age) {
+      throw new Error("Nombre, especie, raza y edad son obligatorios.");
+    }
+    Object.assign(pet, { name, species, breed, age }, extractPetProfileFields(body));
     await writeLocalDatabase(state);
     return { state: sanitizeUsersForUi(state) };
   }
@@ -554,12 +610,20 @@ async function handleLocalApi(path, options = {}) {
     const user = requireLocalUser(state, ["VET", "ADMIN"]);
     const petId = Number(body.petId);
     const date = String(body.date || "").trim();
+    const reason = String(body.reason || "").trim();
+    const weight = String(body.weight || "").trim();
+    const temperature = String(body.temperature || "").trim();
+    const heartRate = String(body.heartRate || "").trim();
+    const respRate = String(body.respRate || "").trim();
+    const physicalExam = String(body.physicalExam || "").trim();
     const diagnosis = String(body.diagnosis || "").trim();
     const prescription = String(body.prescription || "").trim();
+    const observations = String(body.observations || "").trim();
     if (!petId || !date || !diagnosis || !prescription) {
       throw new Error("Completa diagnóstico y prescripción.");
     }
-    if (!state.pets.some((p) => Number(p.id) === petId)) {
+    const pet = state.pets.find((p) => Number(p.id) === petId);
+    if (!pet) {
       throw new Error("Paciente no encontrado.");
     }
     state.records.unshift({
@@ -567,9 +631,19 @@ async function handleLocalApi(path, options = {}) {
       petId,
       vetName: user.name,
       date,
+      reason,
+      weight,
+      temperature,
+      heartRate,
+      respRate,
+      physicalExam,
       diagnosis,
-      prescription
+      prescription,
+      observations
     });
+    if (weight) {
+      pet.weight = weight;
+    }
     await writeLocalDatabase(state);
     return { state: sanitizeUsersForUi(state) };
   }
@@ -854,6 +928,7 @@ function renderSection() {
     inventory: () => renderInventory(area, true),
     reports: () => renderReports(area),
     agenda: () => renderAgenda(area),
+    pet_sheet: () => renderPetSheet(area),
     records: () => renderRecords(area),
     prescriptions: () => renderPrescriptions(area),
     patients: () => renderPatientsWithHistory(area),
@@ -1187,6 +1262,7 @@ function renderAgenda(area) {
                 ${a.status !== "Atendida" && a.status !== "Cancelada"
                   ? `<button type="button" class="btn-secondary" onclick="markAttended(${a.id})">Finalizar consulta</button>`
                   : ""}
+                <button type="button" class="btn-outline" onclick="openPetSheet(${a.petId})">Ficha técnica</button>
                 <button type="button" class="btn-outline" onclick="openRecordForPet(${a.petId})">Historia clínica</button>
                 <button type="button" class="btn-outline" onclick="openPrescriptionForPet(${a.petId})">Fórmula médica</button>
               </td>
@@ -1213,6 +1289,14 @@ window.markAttended = async function (id) {
   }
 };
 
+window.openPetSheet = function (petId) {
+  if (!["VET", "ADMIN"].includes(currentRole)) return;
+  preselectedPetForSheet = Number(petId);
+  activeSection = "pet_sheet";
+  renderMenu();
+  renderSection();
+};
+
 window.openRecordForPet = function (petId) {
   if (!["VET", "ADMIN"].includes(currentRole)) return;
   preselectedPetForRecord = Number(petId);
@@ -1229,54 +1313,169 @@ window.openPrescriptionForPet = function (petId) {
   renderSection();
 };
 
+function buildRecordVitalsPills(r) {
+  const parts = [];
+  if (r.weight) parts.push(`Peso: ${r.weight}`);
+  if (r.temperature) parts.push(`Temp: ${r.temperature}`);
+  if (r.heartRate) parts.push(`FC: ${r.heartRate}`);
+  if (r.respRate) parts.push(`FR: ${r.respRate}`);
+  if (parts.length === 0) return "";
+  return `<div class="rx-vitals-row">${parts.map((p) => `<span class="pill">${escapeHtml(p)}</span>`).join("")}</div>`;
+}
+
+function buildRecordDetailsHtml(r) {
+  return `
+    ${r.reason ? `<p class="nv-preline"><strong>Motivo de consulta:</strong> ${escapeHtml(r.reason)}</p>` : ""}
+    ${buildRecordVitalsPills(r)}
+    ${r.physicalExam ? `<p class="nv-preline"><strong>Examen físico y hallazgos:</strong> ${escapeHtml(r.physicalExam)}</p>` : ""}
+    <p class="nv-preline"><strong>Anamnesis y diagnóstico:</strong> ${escapeHtml(r.diagnosis)}</p>
+    <p class="nv-preline"><strong>Prescripción y tratamiento:</strong> ${escapeHtml(r.prescription)}</p>
+    ${r.observations ? `<p class="nv-preline"><strong>Seguimiento / Recomendaciones:</strong> ${escapeHtml(r.observations)}</p>` : ""}
+  `;
+}
+
 function renderRecords(area) {
   const selectedId = preselectedPetForRecord || db.pets[0]?.id;
   preselectedPetForRecord = null;
+  const hasPets = db.pets.length > 0;
+  let filterPetId = "ALL";
+
+  const drawRecordsList = () => {
+    const listEl = document.getElementById("records-list-container");
+    if (!listEl) return;
+    const filtered = filterPetId === "ALL"
+      ? db.records
+      : db.records.filter((r) => Number(r.petId) === Number(filterPetId));
+    listEl.innerHTML = filtered.length === 0
+      ? `<p class="muted">Sin evoluciones clínicas registradas para este criterio.</p>`
+      : filtered.map((r) => `
+        <div class="rx-item">
+          <div class="rx-item-head">
+            <div>
+              <strong>${escapeHtml(getPetName(r.petId))}</strong> · <span class="muted">${escapeHtml(r.date)} · ${escapeHtml(r.vetName)}</span>
+            </div>
+            <button type="button" class="btn-outline no-print" onclick="printClinicalRecord(${r.id})">Ver / Imprimir</button>
+          </div>
+          ${buildRecordDetailsHtml(r)}
+        </div>
+      `).join("");
+  };
 
   area.innerHTML = `
     <div class="two-col">
-      <div class="card">
-        <h3>Evolución Clínica y Fórmula Médica</h3>
+      <div class="card no-print">
+        <h3>Evolución Clínica y Atención del Paciente</h3>
         <form id="record-form" class="form-stack">
           <label>Paciente
             <select id="rec-pet">
               ${db.pets.map((p) => `<option value="${p.id}" ${Number(p.id) === Number(selectedId) ? "selected" : ""}>${escapeHtml(p.name)} (${escapeHtml(p.species)} · ${escapeHtml(getOwnerNameByPet(p.id))})</option>`).join("")}
             </select>
           </label>
+          <label>Motivo de consulta
+            <input type="text" id="rec-reason" placeholder="Ej. Decaimiento, control postoperatorio, vacunación..." />
+          </label>
+          <div class="rx-grid-2">
+            <label>Peso actual
+              <input type="text" id="rec-weight" placeholder="Ej. 14.5 kg" />
+            </label>
+            <label>Temperatura
+              <input type="text" id="rec-temp" placeholder="Ej. 38.5 °C" />
+            </label>
+          </div>
+          <div class="rx-grid-2">
+            <label>Frecuencia cardíaca
+              <input type="text" id="rec-hr" placeholder="Ej. 95 lpm" />
+            </label>
+            <label>Frecuencia respiratoria
+              <input type="text" id="rec-rr" placeholder="Ej. 24 rpm" />
+            </label>
+          </div>
+          <label>Examen físico y hallazgos clínicos
+            <textarea id="rec-exam" rows="2" placeholder="Mucosas, auscultación, palpación, estado general..."></textarea>
+          </label>
           <label>Anamnesis y diagnóstico <textarea id="rec-diag" rows="2" required></textarea></label>
           <label>Prescripción y tratamiento <textarea id="rec-presc" rows="2" required></textarea></label>
-          <button type="submit" class="btn-primary">Archivar en historia clínica</button>
+          <label>Plan de seguimiento / Recomendaciones
+            <textarea id="rec-obs" rows="2" placeholder="Próximo control, signos de alarma, cuidados en casa..."></textarea>
+          </label>
+          <div class="row-actions">
+            <button type="submit" class="btn-primary">Archivar en historia clínica</button>
+            ${hasPets ? `<button type="button" id="open-pet-sheet-from-rec" class="btn-outline">Ver ficha técnica</button>` : ""}
+          </div>
         </form>
       </div>
       <div class="card">
-        <h3>Historial Médico Registrado</h3>
-        ${db.records.length === 0
-          ? `<p class="muted">Sin evoluciones clínicas registradas aún.</p>`
-          : db.records.map((r) => `
-            <div class="session-badge">
-              <strong>${escapeHtml(getPetName(r.petId))}</strong> · <span class="muted">${escapeHtml(r.date)} · ${escapeHtml(r.vetName)}</span>
-              <p><strong>Diagnóstico:</strong> ${escapeHtml(r.diagnosis)}</p>
-              <p><strong>Prescripción:</strong> ${escapeHtml(r.prescription)}</p>
-            </div>
-          `).join("")
-        }
+        <div class="rx-item-head record-card-head">
+          <h3>Historial Médico Registrado</h3>
+          ${hasPets ? `<button type="button" id="print-selected-history-btn" class="btn-outline no-print">Imprimir historial</button>` : ""}
+        </div>
+        ${hasPets ? `
+          <label class="nv-inline-filter no-print">
+            <span>Filtrar historial por paciente</span>
+            <select id="rec-filter-pet">
+              <option value="ALL">Todos los pacientes (${db.records.length})</option>
+              ${db.pets.map((p) => {
+                const count = db.records.filter((r) => Number(r.petId) === Number(p.id)).length;
+                return `<option value="${p.id}">${escapeHtml(p.name)} (${count})</option>`;
+              }).join("")}
+            </select>
+          </label>
+        ` : ""}
+        <div id="records-list-container"></div>
       </div>
     </div>
   `;
 
+  drawRecordsList();
+
+  const filterSelect = document.getElementById("rec-filter-pet");
+  if (filterSelect) {
+    filterSelect.addEventListener("change", () => {
+      filterPetId = filterSelect.value;
+      drawRecordsList();
+    });
+  }
+
+  const openSheetBtn = document.getElementById("open-pet-sheet-from-rec");
+  if (openSheetBtn) {
+    openSheetBtn.addEventListener("click", () => {
+      const petId = Number(document.getElementById("rec-pet").value);
+      window.openPetSheet(petId);
+    });
+  }
+
+  const printHistoryBtn = document.getElementById("print-selected-history-btn");
+  if (printHistoryBtn) {
+    printHistoryBtn.addEventListener("click", () => {
+      const petId = filterPetId !== "ALL"
+        ? Number(filterPetId)
+        : Number(document.getElementById("rec-pet").value);
+      window.printPatientHistory(petId);
+    });
+  }
+
   document.getElementById("record-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
+      const petId = Number(document.getElementById("rec-pet").value);
       const result = await apiRequest("/api/records", {
         method: "POST",
         body: {
-          petId: Number(document.getElementById("rec-pet").value),
+          petId,
           date: getLocalDateString(),
+          reason: document.getElementById("rec-reason").value.trim(),
+          weight: document.getElementById("rec-weight").value.trim(),
+          temperature: document.getElementById("rec-temp").value.trim(),
+          heartRate: document.getElementById("rec-hr").value.trim(),
+          respRate: document.getElementById("rec-rr").value.trim(),
+          physicalExam: document.getElementById("rec-exam").value.trim(),
           diagnosis: document.getElementById("rec-diag").value.trim(),
-          prescription: document.getElementById("rec-presc").value.trim()
+          prescription: document.getElementById("rec-presc").value.trim(),
+          observations: document.getElementById("rec-obs").value.trim()
         }
       });
       db = result.state;
+      preselectedPetForRecord = petId;
       renderRecords(area);
       notify("Historia clínica archivada en la base de datos.");
     } catch (err) {
@@ -1380,50 +1579,386 @@ function renderPrescriptions(area) {
   });
 }
 
-window.printPrescription = function (rxId) {
-  const pr = (db.prescriptions || []).find((item) => Number(item.id) === Number(rxId));
-  if (!pr) return;
-  const pet = db.pets.find((p) => Number(p.id) === Number(pr.petId));
-  const owner = getOwnerByPet(pr.petId);
-
+function openPrintSheetModal({
+  eyebrow = "VETERINARIA SAN FRANCISCO DE ASÍS · NOVAVET",
+  title,
+  dateLabel,
+  dateValue,
+  pet,
+  owner,
+  bodyHtml,
+  footerHtml
+}) {
+  const petName = pet?.name || "Paciente";
   openModal(`
     <div class="rx-print-sheet" id="rx-print-sheet">
       <div class="rx-print-header">
         <div>
-          <p class="rx-clinic-eyebrow">VETERINARIA SAN FRANCISCO DE ASÍS · NOVAVET</p>
-          <h3>Fórmula Médica Veterinaria #${escapeHtml(pr.id)}</h3>
+          <p class="rx-clinic-eyebrow">${escapeHtml(eyebrow)}</p>
+          <h3>${escapeHtml(title)}</h3>
         </div>
         <div class="rx-print-date">
-          <span>Fecha de emisión</span>
-          <strong>${escapeHtml(pr.date)}</strong>
+          <span>${escapeHtml(dateLabel)}</span>
+          <strong>${escapeHtml(dateValue)}</strong>
         </div>
       </div>
 
       <div class="rx-meta-grid">
-        <div><strong>Paciente:</strong> ${escapeHtml(pet?.name || getPetName(pr.petId))}</div>
+        <div><strong>Paciente:</strong> ${escapeHtml(petName)}</div>
         <div><strong>Especie / Raza:</strong> ${escapeHtml(pet?.species || "—")} · ${escapeHtml(pet?.breed || "—")} (${escapeHtml(pet?.age || "—")})</div>
         <div><strong>Propietario:</strong> ${escapeHtml(owner?.name || "—")}</div>
         <div><strong>Teléfono:</strong> ${escapeHtml(owner?.phone || "—")}</div>
       </div>
 
-      <div class="rx-body-box">
-        <p><strong>Rx / Medicamento:</strong> ${escapeHtml(pr.medication)}</p>
-        <p><strong>Dosis:</strong> ${escapeHtml(pr.dosage)}</p>
-        <p><strong>Vía de administración:</strong> ${escapeHtml(pr.route)}</p>
-        <p><strong>Frecuencia:</strong> ${escapeHtml(pr.frequency)}</p>
-        <p><strong>Duración:</strong> ${escapeHtml(pr.duration)}</p>
-        ${pr.instructions ? `<p><strong>Indicaciones especiales:</strong> ${escapeHtml(pr.instructions)}</p>` : ""}
-      </div>
+      ${bodyHtml}
 
       <div class="rx-print-footer">
-        <p>Médico Veterinario tratante: <strong>${escapeHtml(pr.vetName)}</strong></p>
+        ${footerHtml}
       </div>
     </div>
     <div class="row-actions nv-modal-actions no-print">
       <button type="button" class="btn-primary" onclick="window.print()">Imprimir / Guardar PDF</button>
       <button type="button" class="btn-outline" onclick="closeModal()">Cerrar</button>
     </div>
-  `);
+  `, { isPrintModal: true });
+}
+
+window.printClinicalRecord = function (recordId) {
+  const record = (db.records || []).find((item) => Number(item.id) === Number(recordId));
+  if (!record) return;
+  const pet = getPet(record.petId);
+  const owner = getOwnerByPet(record.petId);
+
+  openPrintSheetModal({
+    title: `Historia Clínica Veterinaria #${record.id}`,
+    dateLabel: "Fecha de atención",
+    dateValue: record.date,
+    pet,
+    owner,
+    bodyHtml: `
+      <div class="rx-body-box">
+        ${buildRecordDetailsHtml(record)}
+      </div>
+    `,
+    footerHtml: `<p>Médico Veterinario tratante: <strong>${escapeHtml(record.vetName)}</strong></p>`
+  });
+};
+
+window.printPatientHistory = function (petId) {
+  const pet = getPet(petId);
+  if (!pet) return;
+  const owner = getOwnerByPet(petId);
+  const records = (db.records || []).filter((r) => Number(r.petId) === Number(petId));
+  const prescriptions = (db.prescriptions || []).filter((pr) => Number(pr.petId) === Number(petId));
+
+  if (records.length === 0 && prescriptions.length === 0) {
+    notify("Este paciente aún no tiene registros en su historia clínica.", "warn");
+    return;
+  }
+
+  const profileSummaryParts = [
+    pet.sex ? `Sexo: ${pet.sex}` : "",
+    pet.reproductiveStatus ? `Estado: ${pet.reproductiveStatus}` : "",
+    pet.weight ? `Peso: ${pet.weight}` : "",
+    pet.allergies ? `Alergias: ${pet.allergies}` : "",
+    pet.chronicConditions ? `Antecedentes: ${pet.chronicConditions}` : ""
+  ].filter(Boolean);
+
+  const profileHtml = profileSummaryParts.length > 0
+    ? `<div class="rx-body-box rx-history-entry">${profileSummaryParts.map((item) => `<p>${escapeHtml(item)}</p>`).join("")}</div>`
+    : "";
+
+  const recordsHtml = records.length > 0
+    ? records.map((r) => `
+        <div class="rx-body-box rx-history-entry">
+          <div class="rx-history-entry-head">
+            <strong>Evolución Clínica #${escapeHtml(r.id)}</strong>
+            <span class="muted">${escapeHtml(r.date)} · ${escapeHtml(r.vetName)}</span>
+          </div>
+          ${buildRecordDetailsHtml(r)}
+        </div>
+      `).join("")
+    : `<div class="rx-body-box"><p class="muted">Sin evoluciones clínicas registradas.</p></div>`;
+
+  const prescriptionsHtml = prescriptions.length > 0
+    ? `
+      <h4 class="rx-section-subtitle">Fórmulas Médicas Emitidas</h4>
+      ${prescriptions.map((pr) => `
+        <div class="rx-body-box rx-history-entry">
+          <div class="rx-history-entry-head">
+            <strong>Fórmula #${escapeHtml(pr.id)} · ${escapeHtml(pr.medication)}</strong>
+            <span class="muted">${escapeHtml(pr.date)} · ${escapeHtml(pr.vetName)}</span>
+          </div>
+          <p><strong>Posología:</strong> ${escapeHtml(pr.dosage)} · ${escapeHtml(pr.route)} · ${escapeHtml(pr.frequency)} durante ${escapeHtml(pr.duration)}</p>
+          ${pr.instructions ? `<p class="nv-preline"><strong>Indicaciones:</strong> ${escapeHtml(pr.instructions)}</p>` : ""}
+        </div>
+      `).join("")}
+    `
+    : "";
+
+  openPrintSheetModal({
+    title: `Historia Clínica Completa — ${pet.name}`,
+    dateLabel: "Fecha de impresión",
+    dateValue: getLocalDateString(),
+    pet,
+    owner,
+    bodyHtml: `
+      ${profileHtml ? `<h4 class="rx-section-subtitle">Datos Clínicos de Base</h4>${profileHtml}` : ""}
+      <h4 class="rx-section-subtitle">Evoluciones Clínicas</h4>
+      ${recordsHtml}
+      ${prescriptionsHtml}
+    `,
+    footerHtml: `<p>Evoluciones registradas: <strong>${records.length}</strong>${prescriptions.length ? ` · Fórmulas emitidas: <strong>${prescriptions.length}</strong>` : ""} · Generado por: <strong>${escapeHtml(currentUser?.name || "Equipo Veterinario")}</strong></p>`
+  });
+};
+
+window.printPetSheet = function (petId) {
+  const pet = getPet(petId);
+  if (!pet) return;
+  const owner = getOwnerByPet(petId);
+  const records = (db.records || []).filter((r) => Number(r.petId) === Number(petId));
+  const prescriptions = (db.prescriptions || []).filter((pr) => Number(pr.petId) === Number(petId));
+
+  openPrintSheetModal({
+    title: `Ficha Técnica del Animal — ${pet.name}`,
+    dateLabel: "Fecha de emisión",
+    dateValue: getLocalDateString(),
+    pet,
+    owner,
+    bodyHtml: `
+      <h4 class="rx-section-subtitle">Identificación y Características Físicas</h4>
+      <div class="rx-body-box rx-history-entry">
+        <div class="rx-meta-grid" style="margin-bottom:0;">
+          <div><strong>Sexo:</strong> ${escapeHtml(pet.sex || "No especificado")}</div>
+          <div><strong>Estado reproductivo:</strong> ${escapeHtml(pet.reproductiveStatus || "No especificado")}</div>
+          <div><strong>Peso actual:</strong> ${escapeHtml(pet.weight || "No registrado")}</div>
+          <div><strong>Color / Señas:</strong> ${escapeHtml(pet.color || "No registrado")}</div>
+          <div><strong>Fecha de nacimiento:</strong> ${escapeHtml(pet.birthDate || "No registrada")}</div>
+          <div><strong>Microchip / ID:</strong> ${escapeHtml(pet.microchip || "No registrado")}</div>
+          <div><strong>Dirección propietario:</strong> ${escapeHtml(owner?.address || "No registrada")}</div>
+        </div>
+      </div>
+
+      <h4 class="rx-section-subtitle">Perfil Clínico y Cuidados</h4>
+      <div class="rx-body-box rx-history-entry">
+        <p class="nv-preline"><strong>Alergias conocidas:</strong> ${escapeHtml(pet.allergies || "Ninguna registrada")}</p>
+        <p class="nv-preline"><strong>Antecedentes / Condiciones crónicas:</strong> ${escapeHtml(pet.chronicConditions || "Ninguna registrada")}</p>
+        <p class="nv-preline"><strong>Vacunación y desparasitación:</strong> ${escapeHtml(pet.vaccinationStatus || "Sin datos registrados")}</p>
+        <p class="nv-preline"><strong>Dieta y alimentación:</strong> ${escapeHtml(pet.diet || "No especificada")}</p>
+        ${pet.notes ? `<p class="nv-preline"><strong>Observaciones y comportamiento:</strong> ${escapeHtml(pet.notes)}</p>` : ""}
+      </div>
+    `,
+    footerHtml: `<p>Evoluciones registradas: <strong>${records.length}</strong> · Fórmulas emitidas: <strong>${prescriptions.length}</strong> · Emitida por: <strong>${escapeHtml(currentUser?.name || "Equipo Veterinario")}</strong></p>`
+  });
+};
+
+function renderPetSheet(area) {
+  if (db.pets.length === 0) {
+    area.innerHTML = `<div class="card"><h3>Ficha Técnica del Animal</h3><p class="muted">No hay pacientes registrados todavía. Registra un paciente desde Admisión.</p></div>`;
+    return;
+  }
+
+  const selectedId = preselectedPetForSheet || db.pets[0].id;
+  preselectedPetForSheet = null;
+  const pet = getPet(selectedId) || db.pets[0];
+  const owner = getOwnerByPet(pet.id);
+  const petRecords = (db.records || []).filter((r) => Number(r.petId) === Number(pet.id));
+  const petPrescriptions = (db.prescriptions || []).filter((pr) => Number(pr.petId) === Number(pet.id));
+  const petAppts = (db.appointments || []).filter((a) => Number(a.petId) === Number(pet.id));
+
+  area.innerHTML = `
+    <div class="card no-print" style="margin-bottom:18px;">
+      <div class="rx-item-head record-card-head">
+        <div>
+          <h3 style="margin-bottom:4px;">Seleccionar Paciente</h3>
+          <p class="muted">Propietario: <strong>${escapeHtml(owner?.name || "—")}</strong> · Tel: ${escapeHtml(owner?.phone || "—")} · Dir: ${escapeHtml(owner?.address || "No registrada")}</p>
+        </div>
+        <div class="row-actions">
+          <select id="sheet-pet-select" aria-label="Seleccionar paciente">
+            ${db.pets.map((p) => `<option value="${p.id}" ${Number(p.id) === Number(pet.id) ? "selected" : ""}>${escapeHtml(p.name)} (${escapeHtml(p.species)} · ${escapeHtml(getOwnerNameByPet(p.id))})</option>`).join("")}
+          </select>
+          <button type="button" class="btn-outline" onclick="printPetSheet(${pet.id})">Imprimir ficha técnica</button>
+          <button type="button" class="btn-outline" onclick="printPatientHistory(${pet.id})">Imprimir historial médico</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <h3>Ficha Técnica de ${escapeHtml(pet.name)}</h3>
+        <form id="pet-sheet-form" class="form-stack">
+          <div class="rx-grid-2">
+            <label>Nombre del paciente
+              <input type="text" id="ps-name" value="${escapeHtml(pet.name)}" required />
+            </label>
+            <label>Especie
+              <select id="ps-species">
+                ${["Canino", "Felino", "Ave", "Exótico", "Otro"].map((sp) => `<option value="${sp}" ${pet.species === sp ? "selected" : ""}>${sp}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+          <div class="rx-grid-2">
+            <label>Raza
+              <input type="text" id="ps-breed" value="${escapeHtml(pet.breed)}" required />
+            </label>
+            <label>Edad
+              <input type="text" id="ps-age" value="${escapeHtml(pet.age)}" required />
+            </label>
+          </div>
+          <div class="rx-grid-2">
+            <label>Sexo
+              <select id="ps-sex">
+                ${["", "Macho", "Hembra"].map((sx) => `<option value="${sx}" ${(pet.sex || "") === sx ? "selected" : ""}>${sx || "No especificado"}</option>`).join("")}
+              </select>
+            </label>
+            <label>Estado reproductivo
+              <select id="ps-repro">
+                ${["", "Entero", "Esterilizado / Castrado"].map((rs) => `<option value="${rs}" ${(pet.reproductiveStatus || "") === rs ? "selected" : ""}>${rs || "No especificado"}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+          <div class="rx-grid-2">
+            <label>Peso actual
+              <input type="text" id="ps-weight" value="${escapeHtml(pet.weight || "")}" placeholder="Ej. 14.5 kg" />
+            </label>
+            <label>Fecha de nacimiento
+              <input type="date" id="ps-birthdate" value="${escapeHtml(pet.birthDate || "")}" />
+            </label>
+          </div>
+          <div class="rx-grid-2">
+            <label>Color / Señas particulares
+              <input type="text" id="ps-color" value="${escapeHtml(pet.color || "")}" placeholder="Ej. Dorado con mancha blanca" />
+            </label>
+            <label>Microchip / Identificación
+              <input type="text" id="ps-microchip" value="${escapeHtml(pet.microchip || "")}" placeholder="Código o collar ID" />
+            </label>
+          </div>
+          <label>Alergias conocidas
+            <textarea id="ps-allergies" rows="2" placeholder="Medicamentos, alimentos o factores ambientales...">${escapeHtml(pet.allergies || "")}</textarea>
+          </label>
+          <label>Antecedentes y condiciones crónicas
+            <textarea id="ps-chronic" rows="2" placeholder="Cirugías previas, enfermedades crónicas, hospitalizaciones...">${escapeHtml(pet.chronicConditions || "")}</textarea>
+          </label>
+          <label>Esquema de vacunación y desparasitación
+            <textarea id="ps-vaccines" rows="2" placeholder="Últimas vacunas aplicadas, refuerzos pendientes...">${escapeHtml(pet.vaccinationStatus || "")}</textarea>
+          </label>
+          <label>Dieta y alimentación
+            <input type="text" id="ps-diet" value="${escapeHtml(pet.diet || "")}" placeholder="Ej. Concentrado hipoalergénico, 2 veces al día" />
+          </label>
+          <label>Observaciones generales y comportamiento
+            <textarea id="ps-notes" rows="2" placeholder="Temperamento en consulta, cuidados especiales...">${escapeHtml(pet.notes || "")}</textarea>
+          </label>
+          <button type="submit" class="btn-primary no-print">Guardar ficha técnica</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="rx-item-head record-card-head">
+          <h3>Resumen Clínico del Paciente</h3>
+          <div class="row-actions no-print">
+            <button type="button" class="btn-secondary" onclick="openRecordForPet(${pet.id})">+ Nueva evolución</button>
+            <button type="button" class="btn-outline" onclick="openPrescriptionForPet(${pet.id})">+ Fórmula</button>
+          </div>
+        </div>
+        <div class="kpi-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom:16px;">
+          <div class="kpi-card"><span>Evoluciones clínicas</span><strong>${petRecords.length}</strong></div>
+          <div class="kpi-card"><span>Fórmulas emitidas</span><strong>${petPrescriptions.length}</strong></div>
+          <div class="kpi-card"><span>Citas registradas</span><strong>${petAppts.length}</strong></div>
+          <div class="kpi-card"><span>Peso registrado</span><strong>${escapeHtml(pet.weight || "—")}</strong></div>
+        </div>
+
+        <h4 class="rx-section-subtitle">Últimas Evoluciones Clínicas</h4>
+        ${petRecords.length === 0
+          ? `<p class="muted">Sin evoluciones clínicas registradas para ${escapeHtml(pet.name)}.</p>`
+          : petRecords.map((r) => `
+            <div class="rx-item">
+              <div class="rx-item-head">
+                <div><strong>Evolución #${escapeHtml(r.id)}</strong> · <span class="muted">${escapeHtml(r.date)} · ${escapeHtml(r.vetName)}</span></div>
+                <button type="button" class="btn-outline no-print" onclick="printClinicalRecord(${r.id})">Ver / Imprimir</button>
+              </div>
+              ${buildRecordDetailsHtml(r)}
+            </div>
+          `).join("")
+        }
+
+        ${petPrescriptions.length > 0 ? `
+          <h4 class="rx-section-subtitle">Fórmulas Médicas Recientes</h4>
+          ${petPrescriptions.map((pr) => `
+            <div class="rx-item">
+              <div class="rx-item-head">
+                <div><strong>${escapeHtml(pr.medication)}</strong> · <span class="muted">${escapeHtml(pr.date)}</span></div>
+                <button type="button" class="btn-outline no-print" onclick="printPrescription(${pr.id})">Ver / Imprimir</button>
+              </div>
+              <p><strong>Posología:</strong> ${escapeHtml(pr.dosage)} · ${escapeHtml(pr.route)} · ${escapeHtml(pr.frequency)} (${escapeHtml(pr.duration)})</p>
+            </div>
+          `).join("")}
+        ` : ""}
+      </div>
+    </div>
+  `;
+
+  document.getElementById("sheet-pet-select").addEventListener("change", (e) => {
+    preselectedPetForSheet = Number(e.target.value);
+    renderPetSheet(area);
+  });
+
+  document.getElementById("pet-sheet-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const result = await apiRequest(`/api/pets/${pet.id}`, {
+        method: "PATCH",
+        body: {
+          name: document.getElementById("ps-name").value.trim(),
+          species: document.getElementById("ps-species").value,
+          breed: document.getElementById("ps-breed").value.trim(),
+          age: document.getElementById("ps-age").value.trim(),
+          sex: document.getElementById("ps-sex").value,
+          reproductiveStatus: document.getElementById("ps-repro").value,
+          weight: document.getElementById("ps-weight").value.trim(),
+          birthDate: document.getElementById("ps-birthdate").value,
+          color: document.getElementById("ps-color").value.trim(),
+          microchip: document.getElementById("ps-microchip").value.trim(),
+          allergies: document.getElementById("ps-allergies").value.trim(),
+          chronicConditions: document.getElementById("ps-chronic").value.trim(),
+          vaccinationStatus: document.getElementById("ps-vaccines").value.trim(),
+          diet: document.getElementById("ps-diet").value.trim(),
+          notes: document.getElementById("ps-notes").value.trim()
+        }
+      });
+      db = result.state;
+      preselectedPetForSheet = pet.id;
+      renderPetSheet(area);
+      notify(`Ficha técnica de ${pet.name} actualizada correctamente.`);
+    } catch (err) {
+      notify(err.message, "err");
+    }
+  });
+}
+
+window.printPrescription = function (rxId) {
+  const pr = (db.prescriptions || []).find((item) => Number(item.id) === Number(rxId));
+  if (!pr) return;
+  const pet = getPet(pr.petId);
+  const owner = getOwnerByPet(pr.petId);
+
+  openPrintSheetModal({
+    title: `Fórmula Médica Veterinaria #${pr.id}`,
+    dateLabel: "Fecha de emisión",
+    dateValue: pr.date,
+    pet,
+    owner,
+    bodyHtml: `
+      <div class="rx-body-box">
+        <p><strong>Rx / Medicamento:</strong> ${escapeHtml(pr.medication)}</p>
+        <p><strong>Dosis:</strong> ${escapeHtml(pr.dosage)}</p>
+        <p><strong>Vía de administración:</strong> ${escapeHtml(pr.route)}</p>
+        <p><strong>Frecuencia:</strong> ${escapeHtml(pr.frequency)}</p>
+        <p><strong>Duración:</strong> ${escapeHtml(pr.duration)}</p>
+        ${pr.instructions ? `<p class="nv-preline"><strong>Indicaciones especiales:</strong> ${escapeHtml(pr.instructions)}</p>` : ""}
+      </div>
+    `,
+    footerHtml: `<p>Médico Veterinario tratante: <strong>${escapeHtml(pr.vetName)}</strong></p>`
+  });
 };
 
 function renderPatientsWithHistory(area) {
@@ -1431,7 +1966,7 @@ function renderPatientsWithHistory(area) {
     <div class="card">
       <h3>Pacientes y Resumen Clínico</h3>
       <table>
-        <thead><tr><th>Paciente</th><th>Especie / Raza</th><th>Propietario</th><th>Evoluciones</th></tr></thead>
+        <thead><tr><th>Paciente</th><th>Especie / Raza</th><th>Propietario</th><th>Evoluciones</th><th class="no-print">Acciones</th></tr></thead>
         <tbody>
           ${db.pets.map((p) => {
             const count = db.records.filter((r) => Number(r.petId) === Number(p.id)).length;
@@ -1441,6 +1976,10 @@ function renderPatientsWithHistory(area) {
                 <td>${escapeHtml(p.species)} · ${escapeHtml(p.breed)} (${escapeHtml(p.age)})</td>
                 <td>${escapeHtml(getOwnerNameByPet(p.id))}</td>
                 <td>${count} registro(s)</td>
+                <td class="row-actions no-print">
+                  <button type="button" class="btn-outline" onclick="openPetSheet(${p.id})">Ficha técnica</button>
+                  <button type="button" class="btn-outline" onclick="printPatientHistory(${p.id})">Ver / Imprimir historial</button>
+                </td>
               </tr>
             `;
           }).join("")}
@@ -1468,11 +2007,44 @@ function renderReceptionFlow(area) {
             <select id="pet-species">
               <option value="Canino">Canino</option>
               <option value="Felino">Felino</option>
+              <option value="Ave">Ave</option>
+              <option value="Exótico">Exótico</option>
               <option value="Otro">Otro</option>
             </select>
           </label>
           <label>Raza <input type="text" id="pet-breed" placeholder="Ej. Criollo, French Poodle" required /></label>
           <label>Edad <input type="text" id="pet-age" placeholder="Ej. 2 años" required /></label>
+          <details class="nv-details-box">
+            <summary>Ficha técnica inicial del animal (opcional)</summary>
+            <div class="form-stack" style="margin-top:10px;">
+              <div class="rx-grid-2">
+                <label>Sexo
+                  <select id="pet-sex">
+                    <option value="">No especificado</option>
+                    <option value="Macho">Macho</option>
+                    <option value="Hembra">Hembra</option>
+                  </select>
+                </label>
+                <label>Estado reproductivo
+                  <select id="pet-repro">
+                    <option value="">No especificado</option>
+                    <option value="Entero">Entero</option>
+                    <option value="Esterilizado / Castrado">Esterilizado / Castrado</option>
+                  </select>
+                </label>
+              </div>
+              <div class="rx-grid-2">
+                <label>Peso actual <input type="text" id="pet-weight" placeholder="Ej. 12.5 kg" /></label>
+                <label>Fecha de nacimiento <input type="date" id="pet-birthdate" /></label>
+              </div>
+              <div class="rx-grid-2">
+                <label>Color / Señas <input type="text" id="pet-color" placeholder="Ej. Negro con pecho blanco" /></label>
+                <label>Microchip / ID <input type="text" id="pet-microchip" placeholder="Opcional" /></label>
+              </div>
+              <label>Alergias conocidas <input type="text" id="pet-allergies" placeholder="Ej. Penicilina, ninguna conocida" /></label>
+              <label>Observaciones iniciales <textarea id="pet-notes" rows="2" placeholder="Dieta, vacunas previas, temperamento..."></textarea></label>
+            </div>
+          </details>
           <button type="submit" class="btn-primary">Guardar ficha de admisión</button>
         </form>
       </div>
@@ -1511,7 +2083,15 @@ function renderReceptionFlow(area) {
           petName: document.getElementById("pet-name").value.trim(),
           species: document.getElementById("pet-species").value,
           breed: document.getElementById("pet-breed").value.trim(),
-          age: document.getElementById("pet-age").value.trim()
+          age: document.getElementById("pet-age").value.trim(),
+          sex: document.getElementById("pet-sex").value,
+          reproductiveStatus: document.getElementById("pet-repro").value,
+          weight: document.getElementById("pet-weight").value.trim(),
+          birthDate: document.getElementById("pet-birthdate").value,
+          color: document.getElementById("pet-color").value.trim(),
+          microchip: document.getElementById("pet-microchip").value.trim(),
+          allergies: document.getElementById("pet-allergies").value.trim(),
+          notes: document.getElementById("pet-notes").value.trim()
         }
       });
       db = result.state;
@@ -1652,7 +2232,7 @@ window.cancelAppt = function (id) {
   });
 };
 
-function openModal(innerHtml) {
+function openModal(innerHtml, { isPrintModal = false } = {}) {
   closeModal();
   const backdrop = document.createElement("div");
   backdrop.id = "nv-modal-backdrop";
@@ -1661,12 +2241,14 @@ function openModal(innerHtml) {
   backdrop.addEventListener("click", (e) => {
     if (e.target === backdrop) closeModal();
   });
+  document.body.classList.toggle("nv-has-print-modal", isPrintModal);
   document.body.appendChild(backdrop);
 }
 
 window.closeModal = function () {
   const existing = document.getElementById("nv-modal-backdrop");
   if (existing) existing.remove();
+  document.body.classList.remove("nv-has-print-modal");
 };
 
 function renderSearch(area) {

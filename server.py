@@ -24,6 +24,22 @@ ALLOWED_STATIC = {
 }
 
 
+def _extract_pet_profile(body: dict[str, Any]) -> dict[str, str]:
+    return {
+        "sex": str(body.get("sex", "")).strip(),
+        "reproductive_status": str(body.get("reproductiveStatus", "")).strip(),
+        "weight": str(body.get("weight", "")).strip(),
+        "color": str(body.get("color", "")).strip(),
+        "birth_date": str(body.get("birthDate", "")).strip(),
+        "microchip": str(body.get("microchip", "")).strip(),
+        "allergies": str(body.get("allergies", "")).strip(),
+        "chronic_conditions": str(body.get("chronicConditions", "")).strip(),
+        "diet": str(body.get("diet", "")).strip(),
+        "vaccination_status": str(body.get("vaccinationStatus", "")).strip(),
+        "notes": str(body.get("notes", "")).strip(),
+    }
+
+
 class ApiError(Exception):
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
@@ -249,6 +265,7 @@ class NovaVetHandler(BaseHTTPRequestHandler):
                 if not all([owner_name, phone, pet_name, species, breed, age]):
                     raise ApiError(HTTPStatus.BAD_REQUEST, "Todos los campos obligatorios de admisión son requeridos.")
 
+                profile = _extract_pet_profile(body)
                 existing = conn.execute(
                     "SELECT id FROM owners WHERE lower(name) = lower(?)",
                     (owner_name,),
@@ -263,8 +280,31 @@ class NovaVetHandler(BaseHTTPRequestHandler):
                     owner_id = cur.lastrowid
 
                 conn.execute(
-                    "INSERT INTO pets (owner_id, name, species, breed, age) VALUES (?, ?, ?, ?, ?)",
-                    (owner_id, pet_name, species, breed, age),
+                    """
+                    INSERT INTO pets (
+                        owner_id, name, species, breed, age,
+                        sex, reproductive_status, weight, color, birth_date, microchip,
+                        allergies, chronic_conditions, diet, vaccination_status, notes
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        owner_id,
+                        pet_name,
+                        species,
+                        breed,
+                        age,
+                        profile["sex"],
+                        profile["reproductive_status"],
+                        profile["weight"],
+                        profile["color"],
+                        profile["birth_date"],
+                        profile["microchip"],
+                        profile["allergies"],
+                        profile["chronic_conditions"],
+                        profile["diet"],
+                        profile["vaccination_status"],
+                        profile["notes"],
+                    ),
                 )
                 conn.commit()
                 self._send_json(HTTPStatus.CREATED, {"state": db.get_full_state(conn)})
@@ -318,8 +358,15 @@ class NovaVetHandler(BaseHTTPRequestHandler):
                 user = self._require_auth(conn, ("VET", "ADMIN"))
                 pet_id = int(body.get("petId", 0))
                 date = str(body.get("date", "")).strip()
+                reason = str(body.get("reason", "")).strip()
+                weight = str(body.get("weight", "")).strip()
+                temperature = str(body.get("temperature", "")).strip()
+                heart_rate = str(body.get("heartRate", "")).strip()
+                resp_rate = str(body.get("respRate", "")).strip()
+                physical_exam = str(body.get("physicalExam", "")).strip()
                 diagnosis = str(body.get("diagnosis", "")).strip()
                 prescription = str(body.get("prescription", "")).strip()
+                observations = str(body.get("observations", "")).strip()
                 if not pet_id or not date or not diagnosis or not prescription:
                     raise ApiError(HTTPStatus.BAD_REQUEST, "Completa diagnóstico y prescripción.")
                 pet = conn.execute("SELECT id FROM pets WHERE id = ?", (pet_id,)).fetchone()
@@ -328,11 +375,30 @@ class NovaVetHandler(BaseHTTPRequestHandler):
 
                 conn.execute(
                     """
-                    INSERT INTO records (pet_id, vet_id, vet_name, date, diagnosis, prescription)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO records (
+                        pet_id, vet_id, vet_name, date,
+                        reason, weight, temperature, heart_rate, resp_rate, physical_exam,
+                        diagnosis, prescription, observations
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (pet_id, user["id"], user["name"], date, diagnosis, prescription),
+                    (
+                        pet_id,
+                        user["id"],
+                        user["name"],
+                        date,
+                        reason,
+                        weight,
+                        temperature,
+                        heart_rate,
+                        resp_rate,
+                        physical_exam,
+                        diagnosis,
+                        prescription,
+                        observations,
+                    ),
                 )
+                if weight:
+                    conn.execute("UPDATE pets SET weight = ? WHERE id = ?", (weight, pet_id))
                 conn.commit()
                 self._send_json(HTTPStatus.CREATED, {"state": db.get_full_state(conn)})
                 return
@@ -478,6 +544,52 @@ class NovaVetHandler(BaseHTTPRequestHandler):
                 )
                 if cur.rowcount == 0:
                     raise ApiError(HTTPStatus.NOT_FOUND, "Cita no encontrada.")
+                conn.commit()
+                self._send_json(HTTPStatus.OK, {"state": db.get_full_state(conn)})
+                return
+
+            m_pet = re.fullmatch(r"/api/pets/(\d+)", path)
+            if m_pet:
+                self._require_auth(conn, ("VET", "ADMIN"))
+                pet_id = int(m_pet.group(1))
+                pet = conn.execute("SELECT id FROM pets WHERE id = ?", (pet_id,)).fetchone()
+                if not pet:
+                    raise ApiError(HTTPStatus.NOT_FOUND, "Paciente no encontrado.")
+                name = str(body.get("name", "")).strip()
+                species = str(body.get("species", "")).strip()
+                breed = str(body.get("breed", "")).strip()
+                age = str(body.get("age", "")).strip()
+                if not all([name, species, breed, age]):
+                    raise ApiError(HTTPStatus.BAD_REQUEST, "Nombre, especie, raza y edad son obligatorios.")
+                profile = _extract_pet_profile(body)
+                conn.execute(
+                    """
+                    UPDATE pets
+                    SET name = ?, species = ?, breed = ?, age = ?,
+                        sex = ?, reproductive_status = ?, weight = ?, color = ?,
+                        birth_date = ?, microchip = ?, allergies = ?,
+                        chronic_conditions = ?, diet = ?, vaccination_status = ?, notes = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        name,
+                        species,
+                        breed,
+                        age,
+                        profile["sex"],
+                        profile["reproductive_status"],
+                        profile["weight"],
+                        profile["color"],
+                        profile["birth_date"],
+                        profile["microchip"],
+                        profile["allergies"],
+                        profile["chronic_conditions"],
+                        profile["diet"],
+                        profile["vaccination_status"],
+                        profile["notes"],
+                        pet_id,
+                    ),
+                )
                 conn.commit()
                 self._send_json(HTTPStatus.OK, {"state": db.get_full_state(conn)})
                 return

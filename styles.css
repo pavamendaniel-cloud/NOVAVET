@@ -911,6 +911,89 @@ body {
   font-size: 14px;
 }
 
+.rx-item {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 10px;
+  font-size: 0.9rem;
+}
+
+.rx-item p {
+  margin: 5px 0 0;
+}
+
+.record-card-head {
+  margin-bottom: 12px;
+}
+
+.record-card-head h3 {
+  margin-bottom: 0;
+}
+
+.nv-preline {
+  white-space: pre-line;
+}
+
+.rx-section-subtitle {
+  margin: 14px 0 8px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+}
+
+.rx-history-entry {
+  margin-bottom: 10px;
+}
+
+.rx-history-entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.rx-vitals-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.nv-inline-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--nv-muted);
+}
+
+.nv-inline-filter select {
+  max-width: 240px;
+}
+
+.nv-details-box {
+  border: 1px dashed var(--nv-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #faf8f8;
+}
+
+.nv-details-box summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--nv-red-2);
+}
+
 @media (max-width: 640px) {
   .rx-grid-2,
   .rx-meta-grid {
@@ -919,30 +1002,57 @@ body {
 }
 
 @media print {
-  body * {
-    visibility: hidden;
+  @page {
+    margin: 14mm;
   }
 
-  #nv-modal-backdrop,
-  #rx-print-sheet,
-  #rx-print-sheet * {
-    visibility: visible;
+  body {
+    background: #ffffff;
+    min-height: auto;
   }
 
-  #nv-modal-backdrop {
+  .no-print,
+  .app-topbar,
+  .app-sidebar,
+  #alert-banner {
+    display: none !important;
+  }
+
+  .app-layout {
+    display: block;
+  }
+
+  .app-main {
+    padding: 0;
+  }
+
+  body.nv-has-print-modal > *:not(#nv-modal-backdrop) {
+    display: none !important;
+  }
+
+  body.nv-has-print-modal #nv-modal-backdrop {
     position: static;
+    display: block;
     background: none;
     padding: 0;
   }
 
-  .nv-modal-card {
+  body.nv-has-print-modal .nv-modal-card {
     box-shadow: none;
     padding: 0;
     width: 100%;
     max-height: none;
+    overflow: visible;
+    border-radius: 0;
   }
 
-  .no-print {
-    display: none !important;
+  body.nv-has-print-modal .rx-print-sheet {
+    border: none;
+    padding: 0;
+  }
+
+  .rx-meta-grid,
+  .rx-history-entry {
+    break-inside: avoid;
   }
 }

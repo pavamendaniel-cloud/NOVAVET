@@ -63,14 +63,52 @@ def get_connection(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+def _ensure_column(conn: sqlite3.Connection, table: str, existing_cols: set[str], column: str, definition: str) -> None:
+    if column not in existing_cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
 def _ensure_schema_migrations(conn: sqlite3.Connection) -> None:
     """Aplica migraciones incrementales seguras sobre bases SQLite existentes."""
     appt_cols = {
         row["name"]
         for row in conn.execute("PRAGMA table_info(appointments)").fetchall()
     }
-    if "cancel_reason" not in appt_cols:
-        conn.execute("ALTER TABLE appointments ADD COLUMN cancel_reason TEXT NOT NULL DEFAULT ''")
+    _ensure_column(conn, "appointments", appt_cols, "cancel_reason", "TEXT NOT NULL DEFAULT ''")
+
+    pet_cols = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(pets)").fetchall()
+    }
+    for col in (
+        "sex",
+        "reproductive_status",
+        "weight",
+        "color",
+        "birth_date",
+        "microchip",
+        "allergies",
+        "chronic_conditions",
+        "diet",
+        "vaccination_status",
+        "notes",
+    ):
+        _ensure_column(conn, "pets", pet_cols, col, "TEXT NOT NULL DEFAULT ''")
+
+    record_cols = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(records)").fetchall()
+    }
+    for col in (
+        "reason",
+        "weight",
+        "temperature",
+        "heart_rate",
+        "resp_rate",
+        "physical_exam",
+        "observations",
+    ):
+        _ensure_column(conn, "records", record_cols, col, "TEXT NOT NULL DEFAULT ''")
 
 
 def init_db(db_path: Path | None = None) -> None:
@@ -161,9 +199,25 @@ def get_full_state(conn: sqlite3.Connection) -> dict[str, Any]:
             "species": r["species"],
             "breed": r["breed"],
             "age": r["age"],
+            "sex": r["sex"] or "",
+            "reproductiveStatus": r["reproductive_status"] or "",
+            "weight": r["weight"] or "",
+            "color": r["color"] or "",
+            "birthDate": r["birth_date"] or "",
+            "microchip": r["microchip"] or "",
+            "allergies": r["allergies"] or "",
+            "chronicConditions": r["chronic_conditions"] or "",
+            "diet": r["diet"] or "",
+            "vaccinationStatus": r["vaccination_status"] or "",
+            "notes": r["notes"] or "",
         }
         for r in conn.execute(
-            "SELECT id, owner_id, name, species, breed, age FROM pets ORDER BY id ASC"
+            """
+            SELECT id, owner_id, name, species, breed, age,
+                   sex, reproductive_status, weight, color, birth_date, microchip,
+                   allergies, chronic_conditions, diet, vaccination_status, notes
+            FROM pets ORDER BY id ASC
+            """
         ).fetchall()
     ]
     appointments = [
@@ -189,11 +243,23 @@ def get_full_state(conn: sqlite3.Connection) -> dict[str, Any]:
             "vetId": r["vet_id"],
             "vetName": r["vet_name"],
             "date": r["date"],
+            "reason": r["reason"] or "",
+            "weight": r["weight"] or "",
+            "temperature": r["temperature"] or "",
+            "heartRate": r["heart_rate"] or "",
+            "respRate": r["resp_rate"] or "",
+            "physicalExam": r["physical_exam"] or "",
             "diagnosis": r["diagnosis"],
             "prescription": r["prescription"],
+            "observations": r["observations"] or "",
         }
         for r in conn.execute(
-            "SELECT id, pet_id, vet_id, vet_name, date, diagnosis, prescription FROM records ORDER BY id DESC"
+            """
+            SELECT id, pet_id, vet_id, vet_name, date,
+                   reason, weight, temperature, heart_rate, resp_rate, physical_exam,
+                   diagnosis, prescription, observations
+            FROM records ORDER BY id DESC
+            """
         ).fetchall()
     ]
     prescriptions = [
@@ -300,7 +366,13 @@ def import_backup(conn: sqlite3.Connection, payload: dict[str, Any]) -> None:
 
     for p in payload["pets"]:
         conn.execute(
-            "INSERT INTO pets (id, owner_id, name, species, breed, age) VALUES (?, ?, ?, ?, ?, ?)",
+            """
+            INSERT INTO pets (
+                id, owner_id, name, species, breed, age,
+                sex, reproductive_status, weight, color, birth_date, microchip,
+                allergies, chronic_conditions, diet, vaccination_status, notes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
             (
                 int(p["id"]),
                 int(p["ownerId"]),
@@ -308,6 +380,17 @@ def import_backup(conn: sqlite3.Connection, payload: dict[str, Any]) -> None:
                 str(p["species"]).strip(),
                 str(p["breed"]).strip(),
                 str(p["age"]).strip(),
+                str(p.get("sex") or "").strip(),
+                str(p.get("reproductiveStatus") or "").strip(),
+                str(p.get("weight") or "").strip(),
+                str(p.get("color") or "").strip(),
+                str(p.get("birthDate") or "").strip(),
+                str(p.get("microchip") or "").strip(),
+                str(p.get("allergies") or "").strip(),
+                str(p.get("chronicConditions") or "").strip(),
+                str(p.get("diet") or "").strip(),
+                str(p.get("vaccinationStatus") or "").strip(),
+                str(p.get("notes") or "").strip(),
             ),
         )
 
@@ -342,8 +425,11 @@ def import_backup(conn: sqlite3.Connection, payload: dict[str, Any]) -> None:
         vet_id = r.get("vetId") if r.get("vetId") is not None else vet_by_name.get(vet_name)
         conn.execute(
             """
-            INSERT INTO records (id, pet_id, vet_id, vet_name, date, diagnosis, prescription)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO records (
+                id, pet_id, vet_id, vet_name, date,
+                reason, weight, temperature, heart_rate, resp_rate, physical_exam,
+                diagnosis, prescription, observations
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 int(r["id"]),
@@ -351,8 +437,15 @@ def import_backup(conn: sqlite3.Connection, payload: dict[str, Any]) -> None:
                 int(vet_id) if vet_id is not None else None,
                 vet_name,
                 str(r["date"]).strip(),
+                str(r.get("reason") or "").strip(),
+                str(r.get("weight") or "").strip(),
+                str(r.get("temperature") or "").strip(),
+                str(r.get("heartRate") or "").strip(),
+                str(r.get("respRate") or "").strip(),
+                str(r.get("physicalExam") or "").strip(),
                 str(r["diagnosis"]).strip(),
                 str(r["prescription"]).strip(),
+                str(r.get("observations") or "").strip(),
             ),
         )
 
